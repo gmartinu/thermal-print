@@ -304,7 +304,21 @@ export class ESCPOSGenerator {
    */
   private indentChars(): number {
     if (this.context.currentAlign === "right") return 0;
-    return this.paddingChars(this.reservedLeft);
+    return Math.min(this.paddingChars(this.reservedLeft), this.spareChars());
+  }
+
+  /**
+   * Characters of the CURRENT level the paper holds beyond the content width,
+   * i.e. what the side pads may take between them.
+   *
+   * paddingChars rounds each pad on its own, so at double width a 1-column pad
+   * on each side became one 2-column character per side while the content
+   * width had reserved only 2 columns in total: " ITENS DO PEDIDO " went out
+   * at 34 columns on a 32-column head (DEV-2390 pad follow-up).
+   */
+  private spareChars(): number {
+    const lineChars = columnsForLevel(this.context.basePaperWidth, this.baseLevel, this.currentLevel);
+    return Math.max(0, lineChars - this.context.paperWidth);
   }
 
   /**
@@ -319,7 +333,7 @@ export class ESCPOSGenerator {
    */
   endTextLine(): void {
     if (this.atLineStart || this.context.currentAlign === "left") return;
-    const right = this.paddingChars(this.reservedRight);
+    const right = Math.min(this.paddingChars(this.reservedRight), Math.max(0, this.spareChars() - this.indentChars()));
     if (right > 0) {
       this.buffer.pushArray(encodeText(" ".repeat(right), this.printAccents));
     }

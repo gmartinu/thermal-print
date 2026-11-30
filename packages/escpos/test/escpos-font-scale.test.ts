@@ -226,6 +226,26 @@ describe("hard clamp: no line wider than paperWidth", () => {
     assertFits(await render(node, RICO_58), 32, "padded 58mm");
     assertFits(await render(node, RICO_80), 42, "padded 80mm");
   });
+
+  it("keeps the side pads of a centred 2x2 row inside paperWidth (golden)", async () => {
+    // pdv-web PedidoPreview at zoom 0.48: a 1-column pad on each side used to
+    // go out as one double-width space per side, " ITENS DO PEDIDO " = 34
+    // columns on a 32-column head.
+    const node = doc([
+      page({ paddingLeft: 5, paddingRight: 5 }, [
+        text({ textAlign: "center", fontSize: 10.56, fontWeight: "bold" }, "ITENS DO PEDIDO"),
+      ]),
+    ]);
+    const buffer = await printNodesToESCPOS(node, { ...RICO_58, fontSizeScale: PDV_ZOOM_58MM });
+    const golden = loadOrWriteGolden("rico-pad-2x2-58mm.snap", [{ name: "itens-do-pedido", buffer }]);
+    assert.equal(toHex(buffer), golden["itens-do-pedido"], "itens-do-pedido changed");
+
+    const lines = printedLines(buffer);
+    assertFits(lines, 32, "centred 2x2 row");
+    const row = lines.find((l) => l.text.includes("ITENS DO PEDIDO"));
+    assert.equal(row?.text, " ITENS DO PEDIDO", "prints 2x2 with the left pad, trailing pad dropped");
+    assert.equal(row?.columns, 32);
+  });
 });
 
 describe("fontSizeScale and clamp helpers", () => {
