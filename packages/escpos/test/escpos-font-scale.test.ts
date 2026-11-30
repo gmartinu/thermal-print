@@ -22,6 +22,13 @@ import { describe, it } from "node:test";
 import { printNodesToESCPOS, type PrintNodeToESCPOSOptions } from "../src/converter";
 import { cafe58mm, doc, page, PDV_ZOOM_58MM, richStyles, simpleReceipt, text, view, zoomedCaixaFechamento } from "./fixtures";
 import { decodeForHumans, loadOrWriteGolden, toHex } from "./snapshot";
+import {
+  columnsForLevel,
+  effectiveColumnUnits,
+  fontSizeLevelDelta,
+  normalizeFontSizeScale,
+  resolveFontLevel,
+} from "../src/styles";
 
 const RICO_58: PrintNodeToESCPOSOptions = { styleMode: "rico", paperWidth: 32, fontMode: "medium" };
 const RICO_80: PrintNodeToESCPOSOptions = { styleMode: "rico", fontMode: "medium" };
@@ -218,5 +225,47 @@ describe("hard clamp: no line wider than paperWidth", () => {
     ]);
     assertFits(await render(node, RICO_58), 32, "padded 58mm");
     assertFits(await render(node, RICO_80), 42, "padded 80mm");
+  });
+});
+
+describe("fontSizeScale and clamp helpers", () => {
+  it("divides fontSize by the scale before levelling", () => {
+    assert.equal(fontSizeLevelDelta(5.76), -1, "unscaled thresholds read zoomed body as small");
+    assert.equal(fontSizeLevelDelta(5.76, 0.48), 0);
+    assert.equal(fontSizeLevelDelta("10.56px", 0.48), 1);
+    assert.equal(fontSizeLevelDelta(4.32, 0.48), -1, "a real 9pt stays one level down");
+    assert.equal(resolveFontLevel(1, 5.76, 0.48), 1);
+  });
+
+  it("treats a missing or invalid scale as no scaling", () => {
+    for (const bad of [undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      assert.equal(normalizeFontSizeScale(bad), 1, String(bad));
+      assert.equal(fontSizeLevelDelta(8, bad), -1, String(bad));
+    }
+    assert.equal(normalizeFontSizeScale(0.48), 0.48);
+  });
+
+  it("never gives a narrower level more columns than the base", () => {
+    assert.equal(effectiveColumnUnits(1, 0), 1);
+    assert.equal(effectiveColumnUnits(1, 2), 2);
+    assert.equal(effectiveColumnUnits(0, 0), 0.75);
+    assert.equal(effectiveColumnUnits(0, 1), 1);
+    assert.equal(columnsForLevel(56, 0, 0), 56);
+    assert.equal(columnsForLevel(56, 0, 1), 42);
+  });
+
+  it("keeps the 2x2 fallback when the title is scaled", async () => {
+    // 22pt x 0.48: 2x2 fits "TOTAL" on 58mm but not a 20-character title
+    const node = doc([
+      page({}, [
+        text({ fontSize: 10.56 }, "TOTAL"),
+        text({ fontSize: 10.56 }, "FECHAMENTO DE CAIXA X"),
+      ]),
+    ]);
+    const lines = await render(node, { ...RICO_58, fontSizeScale: PDV_ZOOM_58MM });
+    const total = lines.find((l) => l.text.includes("TOTAL"));
+    assert.equal(total?.columns, 10, "TOTAL prints double width");
+    const title = lines.find((l) => l.text.includes("FECHAMENTO"));
+    assert.equal(title?.columns, 21, "a title that does not fit 2x2 falls back to Font A");
   });
 });
