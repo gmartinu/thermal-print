@@ -29,6 +29,8 @@ export {
   resolveFontLevel,
   mapFontSizeToESCPOS,
   columnsForLevel,
+  effectiveColumnUnits,
+  normalizeFontSizeScale,
   FONT_LEVEL_SIZES,
   FONT_LEVEL_COLUMN_UNITS,
   POINTS_PER_LINE,

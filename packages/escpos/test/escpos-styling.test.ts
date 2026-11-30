@@ -94,9 +94,13 @@ describe("style helpers", () => {
   });
 
   it("derives the columns of every level from the calibrated paper width", () => {
-    // 80mm MP-4200 TH: Font A fits 42, Font B fits 56, 2x2 fits half of Font A
+    // 80mm MP-4200 TH: Font A fits 42, 2x2 fits half of Font A
     assert.equal(columnsForLevel(42, 1, 1), 42);
-    assert.equal(columnsForLevel(42, 1, 0), 56);
+    // Hard clamp (DEV-2390 r3): Font B in a Font A document never gets more
+    // than paperWidth — the KP-1025 draws Font B as wide as Font A
+    assert.equal(columnsForLevel(42, 1, 0), 42);
+    assert.equal(columnsForLevel(32, 1, 0), 32);
+    assert.equal(columnsForLevel(32, 1, 0, 4), 28);
     assert.equal(columnsForLevel(42, 1, 2), 21);
     // A document configured in Font B describes the same paper
     assert.equal(columnsForLevel(56, 0, 1), 42);
@@ -285,16 +289,26 @@ describe("styleMode: rico — fontSize", () => {
         text({ fontSize: 14 }, "y".repeat(42)),
       ]),
     ]);
-    const lines = await printedLines(tree, RICO);
-    // Font B fits 56 columns, Font A 42 — neither should wrap
+    // A Font B document fits 56 columns; one step up, Font A fits 42
+    const small = { ...RICO, fontMode: "small" as const };
+    const smallTree = doc([
+      page({}, [text({ fontSize: 14 }, "x".repeat(56)), text({ fontSize: 24 }, "y".repeat(42))]),
+    ]);
+    const lines = await printedLines(smallTree, small);
     assert.equal(lines[0], "x".repeat(56));
     assert.equal(lines[1], "y".repeat(42));
 
     // one character more and each wraps at its own width
-    const overflow = doc([page({}, [text({ fontSize: 8 }, "x".repeat(57))])]);
-    const overflowLines = await printedLines(overflow, RICO);
-    assert.equal(overflowLines[0].length, 56);
-    assert.equal(overflowLines[1], "x");
+    const overflow = doc([page({}, [text({ fontSize: 24 }, "y".repeat(43))])]);
+    const overflowLines = await printedLines(overflow, small);
+    assert.equal(overflowLines[0].length, 42);
+    assert.equal(overflowLines[1], "y");
+
+    // In a Font A document a Font B line is clamped to the 42 paperWidth
+    // columns (DEV-2390 r3) instead of the 56 it would fit on an MP-4200
+    const medium = await printedLines(tree, RICO);
+    assert.equal(medium[0], "x".repeat(42));
+    assert.equal(medium[1], "x".repeat(14));
   });
 
   it("drops a double-size line to normal instead of wrapping it on 58mm paper", async () => {

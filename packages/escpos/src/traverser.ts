@@ -7,7 +7,7 @@ import {
   extractTextStyle,
   extractViewStyle,
   FontLevel,
-  FONT_LEVEL_COLUMN_UNITS,
+  effectiveColumnUnits,
   isBold,
   layoutSpaceBetweenLine,
   mapTextAlign,
@@ -261,6 +261,9 @@ export class TreeTraverser {
 
     // In "rico" a cell may print one level up or down from the row; a bigger
     // character eats more of the column, so the capacity is not the width.
+    // A level narrower than the base is never given extra characters (hard
+    // clamp, see effectiveColumnUnits), so a row never passes paperWidth.
+    const baseLevel = this.generator.getBaseFontLevel();
     const cellLevels: FontLevel[] = cells.map((cell) =>
       rich && cell.textStyle ? this.generator.resolveTextLevel(cell.textStyle.fontSize) : rowLevel
     );
@@ -271,7 +274,8 @@ export class TreeTraverser {
       Math.max(
         1,
         Math.floor(
-          (width * FONT_LEVEL_COLUMN_UNITS[rowLevel]) / FONT_LEVEL_COLUMN_UNITS[cellLevels[i]]
+          (width * effectiveColumnUnits(baseLevel, rowLevel)) /
+            effectiveColumnUnits(baseLevel, cellLevels[i])
         )
       )
     );
@@ -306,11 +310,15 @@ export class TreeTraverser {
         });
       } else {
         const parts = columnLines.map((lines) => lines[lineIdx] || "");
-        const spacingBetweenColumns = Math.max(0, parts.length - 1);
-        const totalContentWidth =
-          parts.reduce((sum, part) => sum + part.length, 0) + spacingBetweenColumns;
-        const leadingSpaces = Math.max(0, Math.floor((paperWidth - totalContentWidth) / 2));
-        this.generator.addTextLine(" ".repeat(leadingSpaces) + parts.join(" "));
+        const joined = parts.join(" ");
+        // Legacy keeps its single (possibly overlong) line byte for byte; rico
+        // wraps it so the printer never cuts it at an arbitrary column.
+        const centred = rich ? wrapText(joined, paperWidth) : [joined];
+        centred.forEach((lineText, i) => {
+          if (i > 0) this.generator.addNewline();
+          const leadingSpaces = Math.max(0, Math.floor((paperWidth - lineText.length) / 2));
+          this.generator.addTextLine(" ".repeat(leadingSpaces) + lineText);
+        });
       }
 
       this.generator.addNewline();

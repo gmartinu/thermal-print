@@ -3,6 +3,7 @@ import {
   baseFontLevel,
   calculateSpacing,
   columnsForLevel,
+  effectiveColumnUnits,
   extractTextStyle,
   extractViewStyle,
   FONT_LEVEL_COLUMN_UNITS,
@@ -12,6 +13,7 @@ import {
   isBold,
   isDashedBorder,
   mapTextAlign,
+  normalizeFontSizeScale,
   resolveFontLevel,
   wrapText,
 } from "./styles";
@@ -109,6 +111,8 @@ export class ESCPOSGenerator {
   private atLineStart = true;
 
   private printAccents: boolean;
+  /** The factor fontSize was already scaled by (styleMode "rico" only). */
+  private fontSizeScale: number;
 
   /** Encoder matching the selected code page, for byte-accurate width math. */
   encodeForWidth = (text: string): number[] => encodeText(text, this.printAccents);
@@ -121,9 +125,11 @@ export class ESCPOSGenerator {
     fontMode: FontMode = "medium",
     compact = false,
     styleMode: StyleMode = "legacy",
-    printAccents = false
+    printAccents = false,
+    fontSizeScale = 1
   ) {
     this.printAccents = printAccents;
+    this.fontSizeScale = normalizeFontSizeScale(fontSizeScale);
     this.compact = compact;
     this.styleMode = styleMode;
     this.buffer = new ESCPOSBuffer();
@@ -288,7 +294,7 @@ export class ESCPOSGenerator {
   /** A reserved width in Font A columns, in characters of the CURRENT level. */
   private paddingChars(reserved: number): number {
     if (reserved <= 0) return 0;
-    return Math.round(reserved / FONT_LEVEL_COLUMN_UNITS[this.currentLevel]);
+    return Math.round(reserved / effectiveColumnUnits(this.baseLevel, this.currentLevel));
   }
 
   /**
@@ -605,7 +611,7 @@ export class ESCPOSGenerator {
    * Public so the row layout can size its columns before printing them.
    */
   resolveTextLevel(fontSize?: number | string, text?: string): FontLevel {
-    const level = resolveFontLevel(this.baseLevel, fontSize);
+    const level = resolveFontLevel(this.baseLevel, fontSize, this.fontSizeScale);
 
     if (level === 2 && text) {
       const doubleWidth = columnsForLevel(

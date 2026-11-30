@@ -51,16 +51,19 @@ other font levels from it and never hardcodes a column count.
 #### `fontSize` Size Mapping
 
 Implemented in `packages/escpos/src/styles.ts` (`fontSizeLevelDelta`,
-`resolveFontLevel`, `columnsForLevel`); honoured only with `styleMode: 'rico'`.
+`resolveFontLevel`, `effectiveColumnUnits`, `columnsForLevel`); honoured only with `styleMode: 'rico'`.
 
 There are three levels, and `fontSize` picks one **relative to the document's
 own base level**, which `fontMode` sets:
 
-| Level | ESC ! | Columns on 80mm |
-|-------|-------|-----------------|
-| Font B 1x1 | `0x01` | 56 |
-| Font A 1x1 | `0x00` | 42 |
-| Font A 2x2 | `0x30` | 21 |
+| Level | ESC ! | Columns on 80mm, `fontMode: 'medium'` | Columns on 58mm |
+|-------|-------|-----------------|-----------------|
+| Font B 1x1 | `0x01` | 42 (clamped, see below) | 32 (clamped) |
+| Font A 1x1 | `0x00` | 42 | 32 |
+| Font A 2x2 | `0x30` | 21 | 16 |
+
+In a `fontMode: 'small'` document (`paperWidth` 56) Font B keeps its 56
+columns and Font A gets 42.
 
 | `fontSize` | Step |
 |------------|------|
@@ -72,6 +75,21 @@ So `fontSize: 24` in a `fontMode: 'medium'` document reaches Font A 2x2, and in
 a `fontMode: 'small'` one it reaches Font A 1x1 — never two steps. A 2x2 line
 that would not fit the paper (16 columns on 58mm) falls back one level instead
 of wrapping.
+
+**Scaled styles — `fontSizeScale`.** The thresholds above are for unscaled
+sizes. A caller that multiplies every `fontSize` by a zoom (pdv-web prints at
+0.48 on 58mm) passes that factor as `fontSizeScale`; the size is divided by it
+before the level is chosen, so zoomed body text (`12 × 0.48 = 5.76`) stays at
+the base level instead of dropping to Font B. Default `1`; anything that is not
+a positive finite number counts as `1`. `legacy` ignores it.
+
+**Hard clamp — no line wider than `paperWidth`.** `paperWidth` is the only
+width the caller measured. How wide a printer draws Font B is not known: the
+KP-1025 on 58mm draws it as wide as Font A, so a 42-column Font B line wrapped
+at column 32 (DEV-2390). A level narrower than the document's base is therefore
+laid out as one full base column per character (`effectiveColumnUnits`): line
+width, padding indent and row cell capacity all follow it, and a centred row
+that does not fit wraps. Never document Font B on 58mm as 42 columns.
 
 **Note:** Uses ESC ! instead of GS ! for better compatibility with printers like Bematech MP-4200 TH.
 

@@ -96,26 +96,47 @@ export function baseFontLevel(fontMode: "small" | "medium"): FontLevel {
 }
 
 /**
+ * The factor the caller already multiplied every fontSize by (pdv-web prints
+ * at a page zoom, 0.48 on 58mm). Anything that is not a positive finite number
+ * means "no scaling", so a bad value can never push a document to Font B.
+ */
+export function normalizeFontSizeScale(fontSizeScale?: number): number {
+  return typeof fontSizeScale === "number" && Number.isFinite(fontSizeScale) && fontSizeScale > 0
+    ? fontSizeScale
+    : 1;
+}
+
+/**
  * How many levels a fontSize moves relative to the document's base level.
+ *
+ * The thresholds are for UNSCALED sizes (body text is 11-19). A caller that
+ * scales its styles passes the factor as `fontSizeScale` and the size is
+ * divided by it first — otherwise zoomed body text (12 x 0.48 = 5.76) would
+ * read as "smaller than body" and drop to Font B (DEV-2390 r3).
  *
  * fontSize is RELATIVE, not absolute: the same `fontSize: 22` means "one step
  * bigger than this document's body text", so a receipt printed in `fontMode:
  * "small"` does not suddenly jump to double size.
  */
-export function fontSizeLevelDelta(fontSize?: number | string): -1 | 0 | 1 {
+export function fontSizeLevelDelta(fontSize?: number | string, fontSizeScale?: number): -1 | 0 | 1 {
   if (fontSize === undefined || fontSize === null || fontSize === "") return 0;
 
-  const size = typeof fontSize === "string" ? parseFloat(fontSize) : fontSize;
-  if (typeof size !== "number" || Number.isNaN(size)) return 0;
+  const raw = typeof fontSize === "string" ? parseFloat(fontSize) : fontSize;
+  if (typeof raw !== "number" || Number.isNaN(raw)) return 0;
 
+  const size = raw / normalizeFontSizeScale(fontSizeScale);
   if (size <= 10) return -1;
   if (size <= 19) return 0;
   return 1;
 }
 
 /** Clamps base level + fontSize delta into the three levels ESC ! can express. */
-export function resolveFontLevel(baseLevel: FontLevel, fontSize?: number | string): FontLevel {
-  const level = baseLevel + fontSizeLevelDelta(fontSize);
+export function resolveFontLevel(
+  baseLevel: FontLevel,
+  fontSize?: number | string,
+  fontSizeScale?: number
+): FontLevel {
+  const level = baseLevel + fontSizeLevelDelta(fontSize, fontSizeScale);
   return Math.max(0, Math.min(2, level)) as FontLevel;
 }
 
@@ -124,17 +145,35 @@ export function resolveFontLevel(baseLevel: FontLevel, fontSize?: number | strin
  *
  * @param fontSize - fontSize from the component style (relative to baseLevel)
  * @param baseLevel - the document's base level (see baseFontLevel)
+ * @param fontSizeScale - the factor fontSize was already scaled by (see fontSizeLevelDelta)
  */
 export function mapFontSizeToESCPOS(
   fontSize?: number | string,
-  baseLevel: FontLevel = 1
+  baseLevel: FontLevel = 1,
+  fontSizeScale?: number
 ): ESCPOSFontSize {
-  return FONT_LEVEL_SIZES[resolveFontLevel(baseLevel, fontSize)];
+  return FONT_LEVEL_SIZES[resolveFontLevel(baseLevel, fontSize, fontSizeScale)];
+}
+
+/**
+ * How many Font A columns one character of `level` is laid out as, in a
+ * document whose base is `baseLevel`.
+ *
+ * Hard clamp (DEV-2390 r3): a level narrower than the base never gets MORE
+ * characters per line than the base has. `paperWidth` is the only width the
+ * caller measured; how wide the printer draws Font B is not known — the
+ * KP-1025 on 58mm draws it as wide as Font A, so a 42-column Font B line
+ * wrapped at column 32. Counting such a character as a full base column keeps
+ * every line inside `paperWidth` whatever the printer does with Font B.
+ */
+export function effectiveColumnUnits(baseLevel: FontLevel, level: FontLevel): number {
+  return Math.max(FONT_LEVEL_COLUMN_UNITS[level], FONT_LEVEL_COLUMN_UNITS[baseLevel]);
 }
 
 /**
  * Characters that fit on one line at `level`, on a paper that fits
- * `baseColumns` characters at `baseLevel`.
+ * `baseColumns` characters at `baseLevel`. Never more than `baseColumns`
+ * (see effectiveColumnUnits).
  *
  * @param reservedColumns - columns taken by horizontal padding, in Font A units
  */
@@ -145,7 +184,7 @@ export function columnsForLevel(
   reservedColumns = 0
 ): number {
   const fontAColumns = baseColumns * FONT_LEVEL_COLUMN_UNITS[baseLevel] - reservedColumns;
-  return Math.max(1, Math.floor(fontAColumns / FONT_LEVEL_COLUMN_UNITS[level]));
+  return Math.max(1, Math.floor(fontAColumns / effectiveColumnUnits(baseLevel, level)));
 }
 
 /**

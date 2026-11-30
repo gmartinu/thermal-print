@@ -140,7 +140,10 @@ Converts React/CSS-like styles to ESC/POS commands:
    - 80mm Font A (`fontMode: 'medium'`, default) = 42 chars
    - 80mm Font B (`fontMode: 'small'`) = 56 chars
    The caller passes the calibrated number; the renderer derives the other font
-   levels from it. Never hardcode a column count in the renderer.
+   levels from it. Never hardcode a column count in the renderer. No line may
+   exceed `paperWidth`: a level narrower than the base gets the base's columns
+   (`effectiveColumnUnits`), guarded by `packages/escpos/test/escpos-font-scale.test.ts`.
+   A caller that zooms its fontSizes passes `fontSizeScale` — see [docs/STYLING.md](docs/STYLING.md).
 5. **Style modes**: every change to how a style is rendered goes behind
    `styleMode: 'rico'`; `'legacy'` must stay byte-identical. Enforced by
    `packages/escpos/test/goldens/legacy-*.snap` — a diff there is a leak, never
