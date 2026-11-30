@@ -267,3 +267,43 @@ export const PROBE_FIXTURES: Fixture[] = [
   { name: "empty-view-height", node: emptyViewHeight },
   { name: "image-in-narrow-view", node: imageInNarrowView },
 ];
+
+/**
+ * DEV-2390 r3: documents the way pdv-web renders them for print — every
+ * fontSize already multiplied by the page zoom (0.48 on a 58mm Rico printer),
+ * Page margins 0. Sizes are given unscaled and scaled here, so a test can feed
+ * the same document with and without `fontSizeScale`.
+ */
+export const PDV_ZOOM_58MM = 0.48;
+
+const scaled = (size: number, scale: number): number => Math.round(size * scale * 100) / 100;
+
+export const zoomedCaixaFechamento = (scale = PDV_ZOOM_58MM): PrintNode => {
+  const body = { fontSize: scaled(12, scale) };
+  const bold = { ...body, fontWeight: "bold" };
+  return doc([
+    page({ padding: 0 }, [
+      text({ textAlign: "center", fontSize: scaled(16, scale), fontWeight: "bold" }, "NUVEL LOJA TESTE"),
+      text({ ...body, textAlign: "center" }, "Comprovante de fechamento de caixa"),
+      text({ ...body, textAlign: "center" }, "********************************************"),
+      spaceBetween(text(body, "Data abertura:"), text(body, "20/11/2026 08:15:32")),
+      spaceBetween(text(body, "Data fechamento:"), text(body, "20/11/2026 18:42:07")),
+      view({ flexDirection: "row", justifyContent: "space-between", borderTop: "1px dashed #000" }, [
+        text(bold, "FORMAS DE PAGAMENTO"),
+        text(bold, "VALOR PAGO"),
+      ]),
+      spaceBetween(text(body, "Dinheiro"), text(body, "R$ 1.234,56")),
+      spaceBetween(text(body, "Cartao de Credito Mastercard"), text(body, "R$ 98.765,43")),
+      view({ flexDirection: "row" }, [
+        view({ width: "60%" }, [text(body, "Total de vendas no periodo")]),
+        view({ width: "40%" }, [text({ ...body, textAlign: "right" }, "R$ 99.999,99")]),
+      ]),
+      text({ textAlign: "center", fontSize: scaled(22, scale), fontWeight: "bold" }, "TOTAL"),
+      text({ fontSize: scaled(9, scale) }, "Rodape condensado com uma frase longa para quebrar a linha"),
+      view({ flexDirection: "row", justifyContent: "center" }, [
+        text(body, "Operador: Maria"),
+        text(body, "Caixa 01 - Loja Centro"),
+      ]),
+    ]),
+  ]);
+};

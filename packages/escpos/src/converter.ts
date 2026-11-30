@@ -42,6 +42,13 @@ export interface PrintNodeToESCPOSOptions {
   fontMode?: FontMode; // Global font mode — overrides fontSize-based font selection (default: 'medium')
   compact?: boolean; // Minimal line spacing (0 dots) — works with any fontMode (default: false)
   styleMode?: StyleMode; // How much component styling to honour (default: 'legacy')
+  /**
+   * The factor every fontSize in the tree was already multiplied by (e.g. the
+   * print zoom pdv-web applies, 0.48 on 58mm). fontSize is divided by it
+   * before a font level is chosen, so zoomed body text keeps the base font.
+   * Only read by styleMode "rico"; default 1 (no scaling).
+   */
+  fontSizeScale?: number;
   printAccents?: boolean; // Select CP860 (ESC t) so accented text prints; off = no ESC t (default: false). The caller must stop transliterating to ASCII.
 }
 
@@ -117,6 +124,7 @@ export async function printNodesToESCPOS(
     compact = false, // Minimal line spacing
     styleMode = "legacy", // Byte-compatible with pre-DEV-2390 output
     printAccents = false, // DEV-2803: off = byte-identical to before
+    fontSizeScale = 1, // DEV-2390 r3: legacy ignores it
   } = options || {};
 
   // Determine paperWidth based on fontMode (unless explicitly overridden)
@@ -149,7 +157,8 @@ export async function printNodesToESCPOS(
     fontMode,
     compact,
     styleMode,
-    printAccents
+    printAccents,
+    fontSizeScale
   );
 
   // Traverse tree and generate commands
